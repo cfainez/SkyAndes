@@ -26,6 +26,13 @@ Copy-Item .env.example .env
 
 Si no existe `.env`, el proyecto funciona con SQLite y correo por consola.
 
+### Interfaz de pasajero
+
+La página de inicio de sesión está disponible en `/login/`. Usa el nombre de
+usuario y la contraseña de una cuenta activa con rol `PASAJERO`; al autenticarse,
+redirige a `/pasajero/`. Esa página exige sesión y rol de pasajero. El cierre de
+sesión se realiza mediante un formulario POST en `/logout/`.
+
 ### Migraciones y pruebas
 
 ```powershell

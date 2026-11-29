@@ -1,0 +1,45 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Iniciar sesión | Sky Andes</title>
+    <link rel="stylesheet" href="{% static 'skyandes/sesion.css' %}">
+</head>
+<body>
+    <main class="auth-shell">
+        <section class="auth-card" aria-labelledby="login-title">
+            <a class="session-brand" href="{% url 'inicio' %}">SKY ANDES</a>
+            <p class="eyebrow">ÁREA DE PASAJEROS</p>
+            <h1 id="login-title">Inicia sesión</h1>
+            <p class="session-intro">Ingresa con tu usuario y contraseña para continuar.</p>
+
+            {% if messages %}
+                <div class="messages" role="alert" aria-live="polite">
+                    {% for message in messages %}
+                        <p class="message {{ message.tags }}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form class="auth-form" method="post">
+                {% csrf_token %}
+                <label for="username">Usuario</label>
+                <input id="username" name="username" type="text" autocomplete="username" required autofocus>
+
+                <label for="password">Contraseña</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+                <button class="primary-button" type="submit">Iniciar sesión</button>
+            </form>
+
+            <p class="session-intro" style="margin-top:22px;margin-bottom:0;">
+                ¿No tienes cuenta? <a class="back-link" href="{% url 'registro' %}">Regístrate</a>
+            </p>
+
+            <a class="back-link" href="{% url 'inicio' %}">Volver al inicio</a>
+        </section>
+    </main>
+</body>
+</html>

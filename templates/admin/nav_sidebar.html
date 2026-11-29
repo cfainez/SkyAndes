@@ -1,0 +1,28 @@
+{% load i18n %}
+<nav class="sky-sidebar" aria-label="{% translate 'Sidebar' %}">
+  <a class="sky-brand" href="{% url 'admin:index' %}">
+    <span class="sky-brand-mark">SA</span>
+    <span>SKY ANDES</span>
+  </a>
+
+  <div class="sky-sidebar-groups">
+    {% for group in sky_sidebar %}
+      <div class="sky-group">
+        <p class="sky-group-label">{{ group.label }}</p>
+        {% for item in group.items %}
+          <a class="sky-nav-item" href="{{ item.admin_url }}">{{ item.name }}</a>
+        {% endfor %}
+      </div>
+    {% empty %}
+      {% include "admin/app_list.html" with app_list=available_apps show_changelinks=False %}
+    {% endfor %}
+  </div>
+
+  <div class="sky-sidebar-user">
+    <div class="sky-avatar">{{ request.user.get_short_name|default:request.user.username|slice:":1"|upper }}</div>
+    <div>
+      <div class="sky-user-name">{{ request.user.get_full_name|default:request.user.username }}</div>
+      <div class="sky-user-role">{{ request.user.rol.get_nombre_display|default:"Administrador" }}</div>
+    </div>
+  </div>
+</nav>

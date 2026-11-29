@@ -1,0 +1,82 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Crear cuenta | Sky Andes</title>
+    <link rel="stylesheet" href="{% static 'skyandes/sesion.css' %}">
+</head>
+<body>
+    <main class="auth-shell">
+        <section class="auth-card" aria-labelledby="registro-title">
+            <a class="session-brand" href="{% url 'inicio' %}">SKY ANDES</a>
+            <p class="eyebrow">ÁREA DE PASAJEROS</p>
+            <h1 id="registro-title">Crear cuenta</h1>
+            <p class="session-intro">Regístrate para iniciar sesión y completar tu perfil de pasajero.</p>
+
+            {% if messages %}
+                <div class="messages" role="alert" aria-live="polite">
+                    {% for message in messages %}
+                        <p class="message {{ message.tags }}">{{ message }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% if form.non_field_errors %}
+                <div class="messages" role="alert">
+                    {% for error in form.non_field_errors %}
+                        <p class="message error">{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form class="auth-form" method="post" novalidate>
+                {% csrf_token %}
+
+                <label for="{{ form.username.id_for_label }}">Usuario</label>
+                {{ form.username }}
+                {% for error in form.username.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.email.id_for_label }}">Correo electrónico</label>
+                {{ form.email }}
+                {% for error in form.email.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.first_name.id_for_label }}">Nombre</label>
+                {{ form.first_name }}
+                {% for error in form.first_name.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.last_name.id_for_label }}">Apellido</label>
+                {{ form.last_name }}
+                {% for error in form.last_name.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.rut.id_for_label }}">RUN (o deja vacío si usas pasaporte)</label>
+                {{ form.rut }}
+                {% for error in form.rut.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.pasaporte.id_for_label }}">Pasaporte</label>
+                {{ form.pasaporte }}
+                {% for error in form.pasaporte.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.telefono.id_for_label }}">Teléfono</label>
+                {{ form.telefono }}
+                {% for error in form.telefono.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.password1.id_for_label }}">Contraseña</label>
+                {{ form.password1 }}
+                {% for error in form.password1.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <label for="{{ form.password2.id_for_label }}">Confirmar contraseña</label>
+                {{ form.password2 }}
+                {% for error in form.password2.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+
+                <button class="primary-button" type="submit">Crear cuenta</button>
+            </form>
+
+            <p class="session-intro" style="margin-top:22px;margin-bottom:0;">
+                ¿Ya tienes cuenta? <a class="back-link" href="{% url 'login' %}">Inicia sesión</a>
+            </p>
+        </section>
+    </main>
+</body>
+</html>

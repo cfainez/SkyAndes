@@ -44,13 +44,14 @@ ALLOWED_HOSTS = [
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'skyandes.apps.SkyAndesAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'skyandes.apps.SkyandesConfig',
+    'pasajeroApp',
 ]
 
 AUTH_USER_MODEL = 'skyandes.Usuario'

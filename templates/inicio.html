@@ -37,7 +37,15 @@
                     </svg>
                 </a>
                 <a href="#informacion">Ayuda</a>
-                <a class="login-button" href="#sesion">Iniciar sesión</a>
+                {% if user.is_authenticated %}
+                    <a class="login-button" href="{% url 'pasajero' %}">Mi sesión</a>
+                    <form class="logout-form" action="{% url 'logout' %}" method="post">
+                        {% csrf_token %}
+                        <button class="login-button logout-button" type="submit">Cerrar sesión</button>
+                    </form>
+                {% else %}
+                    <a class="login-button" href="{% url 'login' %}">Iniciar sesión</a>
+                {% endif %}
             </div>
         </header>
 

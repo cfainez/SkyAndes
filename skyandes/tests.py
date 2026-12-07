@@ -7,8 +7,10 @@ Ejecutar con:
 
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
@@ -51,9 +53,9 @@ class SkyAndesBaseTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.rol_pasajero = Rol.objects.create(nombre=Rol.Nombre.PASAJERO)
-        cls.rol_vendedor = Rol.objects.create(nombre=Rol.Nombre.VENDEDOR)
-        cls.rol_admin = Rol.objects.create(nombre=Rol.Nombre.ADMINISTRADOR)
+        cls.rol_pasajero, _ = Rol.objects.get_or_create(nombre=Rol.Nombre.PASAJERO)
+        cls.rol_vendedor, _ = Rol.objects.get_or_create(nombre=Rol.Nombre.VENDEDOR)
+        cls.rol_admin, _ = Rol.objects.get_or_create(nombre=Rol.Nombre.ADMINISTRADOR)
 
         cls.usuario = Usuario.objects.create_user(
             username="pasajero1",
@@ -471,3 +473,51 @@ class PromocionTests(SkyAndesBaseTestCase):
         )
         self.assertEqual(reserva.descuento, Decimal("5000.00"))
         self.assertEqual(reserva.total, Decimal("45000.00"))
+
+
+class GenerarVuelosCommandTests(TestCase):
+    """Catálogo nacional: red completa con al menos tres vuelos por día."""
+
+    AEROPUERTOS = 6
+    PARES = AEROPUERTOS * (AEROPUERTOS - 1)
+    VUELOS_POR_DIA = PARES * 3
+
+    def _ejecutar(self, *args):
+        return call_command("generar_vuelos", *args, stdout=StringIO())
+
+    def test_genera_red_completa_con_tres_horarios_por_ruta(self):
+        self._ejecutar("--dias", "1")
+
+        filas = Vuelo.objects.select_related("aerolinea")
+        self.assertEqual(filas.count(), self.VUELOS_POR_DIA)
+
+        for vuelo in filas:
+            for lugar in (vuelo.origen, vuelo.destino):
+                self.assertRegex(lugar, r"\([A-Z]{3}\)$")
+
+        # Cada par origen→destino tiene al menos tres horarios el mismo día.
+        for origen in {
+            vuelo.origen for vuelo in filas
+        }:
+            for destino in {vuelo.destino for vuelo in filas}:
+                if origen == destino:
+                    continue
+                tramo = filas.filter(origen=origen, destino=destino)
+                self.assertGreaterEqual(tramo.count(), 3)
+                self.assertEqual(
+                    len({vuelo.fecha_salida.time() for vuelo in tramo}),
+                    tramo.count(),
+                )
+
+        self.assertTrue(
+            all(
+                vuelo.asientos.filter(clase=Asiento.Clase.ECONOMICA).exists()
+                for vuelo in filas
+            )
+        )
+
+    def test_es_idempotente(self):
+        self._ejecutar("--dias", "1")
+        self._ejecutar("--dias", "1")
+
+        self.assertEqual(Vuelo.objects.count(), self.VUELOS_POR_DIA)

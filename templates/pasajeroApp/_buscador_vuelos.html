@@ -1,0 +1,265 @@
+{% with form=busqueda_form %}
+<style>
+    .flight-options-grid { display: flex; flex-direction: column; gap: 16px; }
+    .flight-option-card {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        column-gap: 20px;
+        row-gap: 10px;
+        width: 100%;
+        padding: 18px 26px;
+        background: #f4f7f9;
+        border: 1px solid #e1e8ed;
+        border-radius: 18px;
+        box-shadow: 0 10px 26px rgba(11, 49, 87, 0.12);
+        cursor: pointer;
+        transition: transform .18s ease, box-shadow .18s ease,
+                    border-color .18s ease, background .18s ease;
+    }
+    .flight-option-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 16px 34px rgba(11, 49, 87, 0.18);
+    }
+    .flight-option-card:has(.flight-option-radio:checked) {
+        background: #edf6f9;
+        border-color: #087f9d;
+        box-shadow: 0 16px 34px rgba(8, 127, 157, 0.24);
+    }
+    .flight-option-card .flight-main {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        align-items: start;
+        gap: 10px 22px;
+        min-width: 0;
+    }
+    .flight-option-field {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        flex: 1 1 120px;
+        min-width: 104px;
+    }
+    .flight-label {
+        font-size: .68rem;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: #5c6f7f;
+    }
+    .flight-time { font-size: 1.3rem; line-height: 1.1; }
+    .flight-option-radio {
+        width: 20px;
+        height: 20px;
+        accent-color: #087f9d;
+    }
+    .flight-option-badge {
+        justify-self: end;
+        font-size: .7rem;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        font-weight: 700;
+        color: #087f9d;
+        background: #e2f1f6;
+        border-radius: 999px;
+        padding: 4px 10px;
+    }
+    .flight-options-section + .flight-options-section { margin-top: 30px; }
+    .flight-options-submit {
+        margin-top: 22px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+    }
+    @media (max-width: 640px) {
+        .flight-option-card { padding: 16px 18px; }
+        .flight-option-badge { display: none; }
+        .flight-option-card .flight-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+</style>
+<form class="search-fields" id="buscador-vuelos" method="get" action="{{ request.path }}#{{ busqueda_ancla|default:'vuelos' }}" novalidate>
+    <input type="hidden" name="buscar" value="1">
+
+    <div class="field">
+        <label for="{{ form.tipo_viaje.id_for_label }}">TIPO DE VIAJE</label>
+        {{ form.tipo_viaje }}
+        {% for error in form.tipo_viaje.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.origen.id_for_label }}">ORIGEN</label>
+        {{ form.origen }}
+        {% for error in form.origen.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.destino.id_for_label }}">DESTINO</label>
+        {{ form.destino }}
+        {% for error in form.destino.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.fecha_ida.id_for_label }}">FECHA DE IDA</label>
+        {{ form.fecha_ida }}
+        {% for error in form.fecha_ida.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field" id="campo-fecha-regreso"{% if form.tipo_viaje.value == 'SOLO_IDA' %} hidden{% endif %}>
+        <label for="{{ form.fecha_regreso.id_for_label }}">FECHA DE REGRESO</label>
+        {{ form.fecha_regreso }}
+        {% for error in form.fecha_regreso.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="field">
+        <label for="{{ form.cantidad.id_for_label }}">CANTIDAD DE PASAJES</label>
+        {{ form.cantidad }}
+        {% for error in form.cantidad.errors %}<p class="message error">{{ error }}</p>{% endfor %}
+    </div>
+
+    <button class="search-submit" type="submit" {% if not hay_rutas %}disabled{% endif %}>Buscar vuelos</button>
+</form>
+
+{% if form.non_field_errors %}
+    <div class="messages" role="alert">
+        {% for error in form.non_field_errors %}<p class="message error">{{ error }}</p>{% endfor %}
+    </div>
+{% endif %}
+
+{% if not hay_rutas %}
+    <p class="search-note">Aún no hay vuelos cargados en el sistema. Cuando existan vuelos activos podrás elegir origen y destino.</p>
+{% else %}
+    <p class="search-note">Rutas nacionales, fechas y disponibilidad tomadas de la base de datos.</p>
+{% endif %}
+
+{% if busqueda_realizada and not form.errors %}
+    <form class="search-results flight-options-form" id="form-opciones-vuelo" method="get" action="{% url 'pasajero_asientos' %}">
+        <input type="hidden" name="cantidad" value="{{ form.cleaned_data.cantidad }}">
+
+        <section class="flight-options-section" aria-labelledby="titulo-vuelo-ida">
+            <div class="section-heading">
+                <h3 id="titulo-vuelo-ida">Elige tu vuelo de ida</h3>
+                <span class="flight-meta">{{ form.cleaned_data.origen }} → {{ form.cleaned_data.destino }} · {{ form.cleaned_data.fecha_ida|date:"d/m/Y" }}</span>
+            </div>
+
+            <div class="flight-options-grid">
+                {% for item in tramos_ida %}
+                <label class="flight-card flight-option-card">
+                    <input class="flight-option-radio" type="radio" name="ida" value="{{ item.vuelo.pk }}"{% if forloop.first %} required{% endif %}>
+                    <div class="flight-main">
+                        <div class="flight-option-field">
+                            <span class="flight-label">Salida · origen</span>
+                            <strong class="flight-time">{{ item.vuelo.fecha_salida|date:"H:i" }}</strong>
+                            <span class="flight-meta">{{ item.vuelo.origen }} · Vuelo {{ item.vuelo.numero_vuelo }}</span>
+                        </div>
+                        <div class="flight-option-field">
+                            <span class="flight-label">Duración</span>
+                            <strong>{{ item.duracion }}</strong>
+                        </div>
+                        <div class="flight-option-field">
+                            <span class="flight-label">Llegada · destino</span>
+                            <strong class="flight-time">{{ item.vuelo.fecha_llegada|date:"H:i" }}</strong>
+                            <span class="flight-meta">{{ item.vuelo.destino }}</span>
+                        </div>
+                        <div class="flight-option-field">
+                            <span class="flight-label">Costo del pasaje</span>
+                            <strong>Desde ${{ item.precio|floatformat:0 }}</strong>
+                            <span class="flight-meta">CLP por pasajero</span>
+                        </div>
+                    </div>
+                    <span class="flight-option-badge">Seleccionar</span>
+                </label>
+                {% empty %}
+                <p class="search-note">No hay vuelos de ida disponibles para esa ruta y fecha.</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        {% if es_ida_vuelta %}
+        <section class="flight-options-section" aria-labelledby="titulo-vuelo-regreso">
+            <div class="section-heading">
+                <h3 id="titulo-vuelo-regreso">Elige tu vuelo de regreso</h3>
+                <span class="flight-meta">{{ form.cleaned_data.destino }} → {{ form.cleaned_data.origen }} · {{ form.cleaned_data.fecha_regreso|date:"d/m/Y" }}</span>
+            </div>
+
+            <div class="flight-options-grid">
+                {% for item in tramos_vuelta %}
+                <label class="flight-card flight-option-card">
+                    <input class="flight-option-radio" type="radio" name="vuelta" value="{{ item.vuelo.pk }}"{% if forloop.first %} required{% endif %}>
+                    <div class="flight-main">
+                        <div class="flight-option-field">
+                            <span class="flight-label">Salida · origen</span>
+                            <strong class="flight-time">{{ item.vuelo.fecha_salida|date:"H:i" }}</strong>
+                            <span class="flight-meta">{{ item.vuelo.origen }} · Vuelo {{ item.vuelo.numero_vuelo }}</span>
+                        </div>
+                        <div class="flight-option-field">
+                            <span class="flight-label">Duración</span>
+                            <strong>{{ item.duracion }}</strong>
+                        </div>
+                        <div class="flight-option-field">
+                            <span class="flight-label">Llegada · destino</span>
+                            <strong class="flight-time">{{ item.vuelo.fecha_llegada|date:"H:i" }}</strong>
+                            <span class="flight-meta">{{ item.vuelo.destino }}</span>
+                        </div>
+                        <div class="flight-option-field">
+                            <span class="flight-label">Costo del pasaje</span>
+                            <strong>Desde ${{ item.precio|floatformat:0 }}</strong>
+                            <span class="flight-meta">CLP por pasajero</span>
+                        </div>
+                    </div>
+                    <span class="flight-option-badge">Seleccionar</span>
+                </label>
+                {% empty %}
+                <p class="search-note">No hay vuelos de regreso disponibles para esa ruta y fecha.</p>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        {% if total_estimado %}
+            <div class="search-summary">
+                <p><strong>Total estimado:</strong> ${{ total_estimado|floatformat:0 }} CLP para {{ form.cleaned_data.cantidad }} pasaje{{ form.cleaned_data.cantidad|pluralize }}. La clase de pasaje se elige en el mapa de asientos.</p>
+            </div>
+        {% endif %}
+
+        {% if tramos_ida and not es_ida_vuelta or tramos_ida and tramos_vuelta %}
+            <div class="flight-options-submit">
+                <button class="primary-button" type="submit">Continuar a selección de asiento</button>
+                <p class="search-note">Elige una opción de ida{% if es_ida_vuelta %} y una de regreso{% endif %} para ver los asientos disponibles.</p>
+            </div>
+        {% endif %}
+    </form>
+{% endif %}
+
+<script>
+(function () {
+    var formulario = document.getElementById("buscador-vuelos");
+    if (!formulario) { return; }
+    var tipo = formulario.querySelector("[name='tipo_viaje']");
+    var ida = formulario.querySelector("[name='fecha_ida']");
+    var regreso = formulario.querySelector("[name='fecha_regreso']");
+    var campoRegreso = document.getElementById("campo-fecha-regreso");
+    if (!tipo || !regreso) { return; }
+
+    function sincronizar() {
+        var soloIda = tipo.value === "SOLO_IDA";
+        // "Solo ida" oculta el recuadro de regreso; "Ida y vuelta" lo muestra.
+        if (campoRegreso) { campoRegreso.hidden = soloIda; }
+        regreso.disabled = soloIda;
+        regreso.required = !soloIda;
+        if (ida && ida.value) {
+            // El regreso nunca puede ser anterior a la ida.
+            regreso.min = ida.value;
+            if (!soloIda && regreso.value && regreso.value < ida.value) {
+                regreso.value = "";
+            }
+        }
+    }
+
+    tipo.addEventListener("change", sincronizar);
+    if (ida) { ida.addEventListener("change", sincronizar); }
+    sincronizar();
+})();
+</script>
+{% endwith %}

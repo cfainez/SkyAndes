@@ -1,0 +1,164 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mi perfil | Sky Andes</title>
+    <link rel="stylesheet" href="{% static 'skyandes/sesion.css' %}">
+</head>
+<body>
+    <main class="session-shell portal-shell">
+        <header class="session-header portal-header">
+            <div>
+                <a class="session-brand" href="{% url 'inicio' %}">SKY ANDES</a>
+                <p class="eyebrow">PORTAL DEL PASAJERO</p>
+                <h1 class="portal-title">Hola, {{ request.user.get_full_name|default:request.user.username }}</h1>
+                <p class="session-intro portal-intro">Gestiona tu perfil, revisa tus vuelos, haz check-in y solicita cambios en tus reservas.</p>
+            </div>
+            <div class="portal-actions">
+                <a class="search-travel-button" href="{% url 'inicio' %}#vuelos">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    Buscar vuelos y pasajes
+                </a>
+                <a class="secondary-button" href="{% url 'perfil_pasajero' %}">Editar perfil</a>
+                <form action="{% url 'logout' %}" method="post">
+                    {% csrf_token %}
+                    <button class="secondary-button" type="submit">Cerrar sesión</button>
+                </form>
+            </div>
+        </header>
+
+        {% if messages %}
+            <div class="messages" role="alert" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <section class="portal-grid">
+            <article class="session-card portal-card">
+                <div class="card-head">
+                    <div>
+                        <p class="eyebrow">PERFIL</p>
+                        <h2>Datos del pasajero</h2>
+                    </div>
+                    <a class="back-link inline-link" href="{% url 'perfil_pasajero' %}">Ver / editar</a>
+                </div>
+                <dl class="account-details">
+                    <div><dt>Nombre</dt><dd>{{ perfil.nombre_completo|default:request.user.get_full_name|default:"-" }}</dd></div>
+                    <div><dt>Correo</dt><dd>{{ request.user.email|default:"-" }}</dd></div>
+                    <div><dt>RUN</dt><dd>{{ perfil.rut|default:request.user.rut|default:"No registrado" }}</dd></div>
+                    <div><dt>Pasaporte</dt><dd>{{ perfil.pasaporte|default:"No registrado" }}</dd></div>
+                    <div><dt>Teléfono</dt><dd>{{ perfil.telefono|default:request.user.telefono|default:"No registrado" }}</dd></div>
+                </dl>
+            </article>
+
+            <article class="session-card portal-card">
+                <p class="eyebrow">RESUMEN</p>
+                <h2>Tu actividad</h2>
+                <div class="stats-grid">
+                    <div class="stat"><span class="stat-value">{{ vuelos_comprados|length }}</span><span class="stat-label">Vuelos activos/comprados</span></div>
+                    <div class="stat"><span class="stat-value">{{ historial|length }}</span><span class="stat-label">Reservas en historial</span></div>
+                </div>
+                <p class="session-intro" style="margin-bottom:0;">El check-in en línea está disponible entre 48 y 2 horas antes de la salida. Puedes cancelar viajes pendientes hasta 72 horas antes del vuelo.</p>
+            </article>
+        </section>
+
+        <section class="session-card portal-card" id="buscador">
+            <div class="card-head">
+                <div>
+                    <p class="eyebrow">BUSCAR VUELOS</p>
+                    <h2>Encuentra tu próximo destino</h2>
+                </div>
+            </div>
+            {% include "pasajeroApp/_buscador_vuelos.html" %}
+        </section>
+
+        <section class="session-card portal-card">
+            <div class="card-head">
+                <div>
+                    <p class="eyebrow">VUELOS COMPRADOS</p>
+                    <h2>Próximos viajes y pendientes</h2>
+                </div>
+            </div>
+
+            {% for item in vuelos_comprados %}
+            <article class="flight-card">
+                <div class="flight-main">
+                    <div>
+                        <div class="flight-route">{{ item.obj.vuelo.origen }} → {{ item.obj.vuelo.destino }}</div>
+                        <div class="flight-meta">PNR <strong>{{ item.obj.codigo_reserva }}</strong> · Vuelo {{ item.obj.vuelo.numero_vuelo }} · {{ item.obj.vuelo.fecha_salida|date:"d/m/Y H:i" }}</div>
+                        <div class="flight-meta">Aerolínea: {{ item.obj.vuelo.aerolinea.nombre }} · Total: ${{ item.obj.total }} CLP</div>
+                        <div class="flight-meta">Pasajeros: {% for rp in item.rps %}{{ rp.pasajero.nombre_completo }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+                    </div>
+                    <div class="flight-badges">
+                        <span class="badge badge-{{ item.obj.estado|lower }}">{{ item.obj.get_estado_display }}</span>
+                        <span class="badge badge-checkin-{{ item.estado_checkin }}">Check-in: {{ item.checkin_label }}</span>
+                        {% if item.tiene_devolucion %}<span class="badge badge-warn">Reembolso solicitado</span>{% endif %}
+                    </div>
+                </div>
+
+                <div class="flight-actions">
+                    {% if item.obj.estado == 'CONFIRMADA' and not item.todos_checkin and item.estado_checkin == 'disponible' %}
+                    <form method="post" action="{% url 'pasajero_checkin' item.obj.id %}">
+                        {% csrf_token %}
+                        <button class="primary-button" type="submit">Realizar check-in</button>
+                    </form>
+                    {% elif item.todos_checkin %}
+                    <span class="action-note">Check-in realizado.</span>
+                    {% endif %}
+
+                    {% if item.puede_cancelar %}
+                    <form method="post" action="{% url 'pasajero_cancelar' item.obj.id %}" onsubmit="return confirm('¿Cancelar esta reserva? Esta acción libera los asientos.');">
+                        {% csrf_token %}
+                        <button class="secondary-button danger-button" type="submit">Cancelar viaje</button>
+                    </form>
+                    {% endif %}
+
+                    {% if item.puede_reembolso %}
+                    <form method="post" action="{% url 'pasajero_reembolso' item.obj.id %}" class="refund-form">
+                        {% csrf_token %}
+                        <input type="text" name="motivo" placeholder="Motivo del reembolso" class="refund-input">
+                        <button class="secondary-button" type="submit">Solicitar reembolso</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </article>
+            {% empty %}
+                <p class="session-intro" style="margin-bottom:0;">No tienes vuelos comprados o pendientes por ahora.</p>
+            {% endfor %}
+        </section>
+
+        <section class="session-card portal-card">
+            <div class="card-head">
+                <div>
+                    <p class="eyebrow">HISTORIAL DE VUELOS</p>
+                    <h2>Reservas anteriores y estado</h2>
+                </div>
+            </div>
+            <div class="history-table-wrap">
+                <table class="history-table">
+                    <thead>
+                        <tr><th>PNR</th><th>Ruta</th><th>Salida</th><th>Estado</th><th>Total</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for item in historial %}
+                        <tr>
+                            <td>{{ item.obj.codigo_reserva }}</td>
+                            <td>{{ item.obj.vuelo.origen }} → {{ item.obj.vuelo.destino }}</td>
+                            <td>{{ item.obj.vuelo.fecha_salida|date:"d/m/Y H:i" }}</td>
+                            <td><span class="badge badge-{{ item.obj.estado|lower }}">{{ item.obj.get_estado_display }}</span></td>
+                            <td>${{ item.obj.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5">Aún no tienes historial de reservas.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

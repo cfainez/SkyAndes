@@ -1,0 +1,11 @@
+# Entornos y dependencias locales
+venv/
+.venv/
+
+# Cachés y archivos generados de Python
+__pycache__/
+*.py[cod]
+
+# Archivos locales
+.env
+db.sqlite3

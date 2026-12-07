@@ -262,6 +262,19 @@ interface Asiento {
   bloqueadoHasta: string | null;
 }
 
+Al presentar las opciones de tipo de pasaje, la interfaz debe mostrar las
+características incluidas de cada clase:
+
+- **Económica:** bolso o mochila de 45 × 35 × 20 cm, cambio con cargo más
+  diferencia de precio y acumulación de 1 milla y 1 punto calificable por dólar.
+- **Ejecutiva:** bolso o mochila de 45 × 35 × 20 cm, maleta pequeña de 12 kg,
+  cambio con cargo más diferencia de precio y postulación a Upgrade de cabina
+  con tramos.
+- **Primera:** bolso o mochila de 45 × 35 × 20 cm, maleta pequeña de 12 kg,
+  1 equipaje de bodega de 23 kg, cambio sin cargo más diferencia de precio,
+  devolución antes de la salida del primer vuelo, selección de asiento Premium
+  y postulación a Upgrade de cabina con tramos.
+
 obtenerMapaAsientos(vueloId: number): Promise<{
   vueloId: number;
   actualizadoEn: string;

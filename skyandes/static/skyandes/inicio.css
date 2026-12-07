@@ -97,6 +97,10 @@ select {
     font-weight: 600;
 }
 
+.header-actions .logout-form {
+    margin: 0;
+}
+
 .search-icon {
     width: 16px;
     height: 16px;

@@ -37,7 +37,15 @@
                     </svg>
                 </a>
                 <a href="#informacion">Ayuda</a>
-                <a class="login-button" href="#sesion">Iniciar sesión</a>
+                {% if user.is_authenticated %}
+                    <a class="login-button" href="{% url 'pasajero' %}">Mi sesión</a>
+                    <form class="logout-form" action="{% url 'logout' %}" method="post">
+                        {% csrf_token %}
+                        <button class="login-button logout-button" type="submit">Cerrar sesión</button>
+                    </form>
+                {% else %}
+                    <a class="login-button" href="{% url 'login' %}">Iniciar sesión</a>
+                {% endif %}
             </div>
         </header>
 
@@ -55,40 +63,8 @@
                 <section class="flight-search" id="vuelos" aria-labelledby="search-title">
                     <div class="search-heading">
                         <h2 id="search-title">Busca tu próximo vuelo</h2>
-                        <div class="trip-options" aria-label="Tipo de viaje">
-                            <button class="trip-option" type="button" aria-pressed="true">IDA Y VUELTA</button>
-                            <button class="trip-option" type="button" aria-pressed="false">SOLO IDA</button>
-                        </div>
                     </div>
-
-                    <form class="search-fields">
-                        <div class="field">
-                            <label for="origin">ORIGEN</label>
-                            <input id="origin" name="origin" type="text" value="Santiago (SCL)">
-                        </div>
-                        <div class="field">
-                            <label for="destination">DESTINO</label>
-                            <input id="destination" name="destination" type="text" value="Lima (LIM)">
-                        </div>
-                        <div class="field">
-                            <label for="departure">IDA</label>
-                            <input id="departure" name="departure" type="text" value="12 nov 2026">
-                        </div>
-                        <div class="field">
-                            <label for="return">REGRESO</label>
-                            <input id="return" name="return" type="text" value="19 nov 2026">
-                        </div>
-                        <div class="field">
-                            <label for="passengers">PASAJEROS</label>
-                            <select id="passengers" name="passengers">
-                                <option>1 · Económica</option>
-                                <option>2 · Económica</option>
-                                <option>1 · Premium</option>
-                            </select>
-                        </div>
-                        <button class="search-submit" type="button">Buscar vuelos</button>
-                    </form>
-                    <p class="search-note">Fechas y tarifas de demostración · no representan disponibilidad real</p>
+                    {% include "pasajeroApp/_buscador_vuelos.html" %}
                 </section>
 
                 <section class="promotions" id="promociones" aria-labelledby="promotions-title">

@@ -737,3 +737,49 @@ def solicitar_devolucion(
         },
     )
     return devolucion
+
+
+@transaction.atomic
+def cancelar_reserva_pasajero(
+    *,
+    reserva_id: int,
+    usuario,
+    motivo: str = "Cancelación solicitada por el pasajero",
+) -> Reserva:
+    """Cancela una reserva del pasajero si faltan más de 72 horas para el vuelo."""
+    reserva = (
+        Reserva.objects.select_for_update()
+        .select_related("vuelo", "usuario")
+        .get(pk=reserva_id)
+    )
+    if reserva.usuario_id != usuario.pk:
+        raise SkyAndesError("No tienes permiso para cancelar esta reserva.")
+
+    if reserva.estado not in (Reserva.Estado.PENDIENTE_PAGO, Reserva.Estado.CONFIRMADA):
+        raise ReservaNoModificable("Solo se pueden cancelar reservas pendientes o confirmadas.")
+
+    horas_restantes = (reserva.vuelo.fecha_salida - timezone.now()).total_seconds() / 3600
+    if horas_restantes <= 72:
+        raise SkyAndesError("Solo puedes cancelar hasta 72 horas antes del vuelo.")
+
+    reserva.liberar_asientos()
+    reserva.estado = Reserva.Estado.CANCELADA
+    reserva.fecha_expiracion_bloqueo = None
+    reserva.save(update_fields=["estado", "fecha_expiracion_bloqueo", "fecha_actualizacion"])
+
+    crear_notificacion(
+        usuario=reserva.usuario,
+        tipo=Notificacion.Tipo.CANCELACION,
+        asunto=f"Reserva {reserva.codigo_reserva} cancelada",
+        mensaje=f"Tu reserva {reserva.codigo_reserva} fue cancelada. {motivo}".strip(),
+        reserva=reserva,
+        vuelo=reserva.vuelo,
+    )
+    registrar_auditoria(
+        usuario=usuario,
+        accion=Auditoria.Accion.CANCELAR,
+        entidad="Reserva",
+        entidad_id=reserva.pk,
+        detalle={"pnr": reserva.codigo_reserva, "motivo": motivo},
+    )
+    return reserva

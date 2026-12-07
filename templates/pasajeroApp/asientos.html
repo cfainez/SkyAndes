@@ -1,0 +1,273 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Elige tu asiento | Sky Andes</title>
+    <link rel="stylesheet" href="{% static 'skyandes/sesion.css' %}">
+</head>
+<body>
+    <main class="session-shell portal-shell">
+        <header class="session-header portal-header">
+            <div>
+                <a class="session-brand" href="{% url 'inicio' %}">SKY ANDES</a>
+                <p class="eyebrow">PORTAL DEL PASAJERO</p>
+                <h1 class="portal-title">Elige tu asiento</h1>
+                <p class="session-intro portal-intro">
+                    {% if elegir_clase %}
+                        Elige el tipo de pasaje para {{ cantidad }} pasaje{{ cantidad|pluralize }}
+                        y después tus asientos.
+                    {% else %}
+                        Selecciona {{ cantidad }} asiento{{ cantidad|pluralize }} en clase {{ clase_etiqueta }}
+                        para cada tramo de tu viaje.
+                    {% endif %}
+                </p>
+            </div>
+            <div class="portal-actions">
+                <a class="secondary-button" href="{% url 'pasajero' %}#buscador">Volver a la búsqueda</a>
+                <form action="{% url 'logout' %}" method="post">
+                    {% csrf_token %}
+                    <button class="secondary-button" type="submit">Cerrar sesión</button>
+                </form>
+            </div>
+        </header>
+
+        {% if messages %}
+            <div class="messages" role="alert" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if elegir_clase %}
+        <style>
+            .class-grid { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }
+            .class-card {
+                position: relative;
+                flex: 1 1 240px;
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                padding: 22px 22px 18px 52px;
+                background: #f4f7f9;
+                border: 1px solid #e1e8ed;
+                border-radius: 18px;
+                box-shadow: 0 10px 26px rgba(11, 49, 87, 0.12);
+                cursor: pointer;
+                transition: transform .18s ease, box-shadow .18s ease,
+                            border-color .18s ease, background .18s ease;
+            }
+            .class-card:hover {
+                transform: translateY(-3px);
+                box-shadow: 0 16px 34px rgba(11, 49, 87, 0.18);
+            }
+            .class-card:has(input:checked) {
+                background: #edf6f9;
+                border-color: #087f9d;
+                box-shadow: 0 16px 34px rgba(8, 127, 157, 0.24);
+            }
+            .class-card input {
+                position: absolute;
+                top: 24px;
+                left: 22px;
+                width: 18px;
+                height: 18px;
+                accent-color: #087f9d;
+            }
+            .class-name {
+                font-size: 1.15rem;
+                font-weight: 700;
+                color: #0b3157;
+            }
+            .class-price { font-weight: 700; color: #087f9d; }
+            .class-meta { font-size: .82rem; color: #5c6f7f; }
+            .class-benefits {
+                margin: 6px 0 0;
+                padding-left: 18px;
+                font-size: .82rem;
+                line-height: 1.45;
+                color: #33475a;
+            }
+            .class-benefits li { margin-bottom: 2px; }
+            .class-flights { margin: 4px 0 0; padding-left: 18px; color: #33475a; }
+        </style>
+
+        <section class="session-card portal-card" aria-labelledby="titulo-clase">
+            <div class="card-head">
+                <div>
+                    <p class="eyebrow">TIPO DE PASAJE</p>
+                    <h2 id="titulo-clase">Elige la clase de tu pasaje</h2>
+                    <p class="flight-meta">
+                        {{ cantidad }} pasaje{{ cantidad|pluralize }} por tramo · asientos sujetos a disponibilidad.
+                    </p>
+                </div>
+            </div>
+
+            <ul class="class-flights">
+                <li>Ida: {{ ida.numero_vuelo }} · {{ ida.origen }} → {{ ida.destino }} · {{ ida.fecha_salida|date:"d/m/Y H:i" }}</li>
+                {% if vuelta %}
+                    <li>Regreso: {{ vuelta.numero_vuelo }} · {{ vuelta.origen }} → {{ vuelta.destino }} · {{ vuelta.fecha_salida|date:"d/m/Y H:i" }}</li>
+                {% endif %}
+            </ul>
+
+            <form method="get" action="{% url 'pasajero_asientos' %}">
+                <input type="hidden" name="ida" value="{{ ida.pk }}">
+                {% if vuelta %}<input type="hidden" name="vuelta" value="{{ vuelta.pk }}">{% endif %}
+                <input type="hidden" name="cantidad" value="{{ cantidad }}">
+
+                <div class="class-grid">
+                    {% for opcion in opciones_clase %}
+                    <label class="class-card">
+                        <input type="radio" name="clase" value="{{ opcion.clase }}"{% if forloop.first %} required{% endif %}>
+                        <span class="class-name">{{ opcion.etiqueta }}</span>
+                        <span class="class-price">Desde ${{ opcion.precio_desde|floatformat:0 }} CLP por pasajero</span>
+                        <span class="class-meta">
+                            Total estimado ${{ opcion.total|floatformat:0 }} CLP ·
+                            {{ opcion.disponibles }} asiento{{ opcion.disponibles|pluralize }} disponible{{ opcion.disponibles|pluralize }}
+                        </span>
+                        {% if opcion.beneficios %}
+                        <span class="class-meta"><strong>Características incluidas</strong></span>
+                        <ul class="class-benefits">
+                            {% for beneficio in opcion.beneficios %}<li>{{ beneficio }}</li>{% endfor %}
+                        </ul>
+                        {% endif %}
+                    </label>
+                    {% endfor %}
+                </div>
+
+                <div class="flight-options-submit">
+                    <button class="primary-button" type="submit">Ver mapa de asientos</button>
+                    <a class="secondary-button" href="{% url 'pasajero' %}#buscador">Elegir otro vuelo</a>
+                </div>
+            </form>
+        </section>
+        {% endif %}
+
+        {% if not elegir_clase %}
+        <form method="post" action="{% url 'pasajero_asientos' %}" id="form-asientos" novalidate>
+            {% csrf_token %}
+            <input type="hidden" name="ida" value="{{ ida.pk }}">
+            {% if vuelta %}<input type="hidden" name="vuelta" value="{{ vuelta.pk }}">{% endif %}
+            <input type="hidden" name="clase" value="{{ clase }}">
+            <input type="hidden" name="cantidad" value="{{ cantidad }}">
+
+            {% for tramo in tramos %}
+            <section class="session-card portal-card" aria-labelledby="tramo-{{ tramo.prefijo }}">
+                <div class="card-head">
+                    <div>
+                        <p class="eyebrow">{{ tramo.etiqueta|upper }}</p>
+                        <h2 id="tramo-{{ tramo.prefijo }}">{{ tramo.vuelo.origen }} → {{ tramo.vuelo.destino }}</h2>
+                        <p class="flight-meta">
+                            Vuelo {{ tramo.vuelo.numero_vuelo }} · {{ tramo.vuelo.aerolinea.nombre }} ·
+                            {{ tramo.vuelo.fecha_salida|date:"d/m/Y H:i" }} →
+                            {{ tramo.vuelo.fecha_llegada|date:"H:i" }}
+                        </p>
+                    </div>
+                    <div class="flight-badges">
+                        <span class="badge">{{ clase_etiqueta }}</span>
+                        <span class="badge">Desde ${{ tramo.precio_desde|floatformat:0 }} CLP</span>
+                    </div>
+                </div>
+
+                <p class="flight-meta" data-contador="{{ tramo.prefijo }}">
+                    Asientos elegidos: {{ tramo.seleccionados|length }} de {{ cantidad }}
+                </p>
+
+                <div class="seat-map" data-seat-map data-grupo="{{ tramo.prefijo }}" data-max="{{ cantidad }}">
+                    {% for fila in tramo.mapa %}
+                    <div class="seat-row">
+                        <span class="seat-row-label">{{ fila.fila }}</span>
+                        {% for asiento in fila.asientos %}
+                        <label class="seat{% if not asiento.esta_disponible %} seat-ocupado{% endif %}{% if asiento.pk in tramo.seleccionados %} seat-elegido{% endif %}"
+                               title="Asiento {{ asiento.fila }}{{ asiento.numero }} · ${{ asiento.precio|floatformat:0 }} CLP">
+                            <input type="checkbox"
+                                   name="{{ tramo.prefijo }}"
+                                   value="{{ asiento.pk }}"
+                                   data-disponible="{% if asiento.esta_disponible %}1{% else %}0{% endif %}"
+                                   {% if not asiento.esta_disponible %}disabled{% endif %}
+                                   {% if asiento.pk in tramo.seleccionados %}checked{% endif %}>
+                            <span class="seat-code">{{ asiento.fila }}{{ asiento.numero }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+
+                {% if tramo.subtotal %}
+                    <p class="search-summary"><strong>Subtotal:</strong> ${{ tramo.subtotal|floatformat:0 }} CLP</p>
+                {% endif %}
+            </section>
+            {% endfor %}
+
+            <section class="session-card portal-card search-summary">
+                {% if seleccion_confirmada %}
+                    <p><strong>Asientos seleccionados.</strong> Total: ${{ total_seleccionado|floatformat:0 }} CLP
+                        para {{ cantidad }} pasaje{{ cantidad|pluralize }}.</p>
+                    <p class="search-note">Presenta estos asientos al continuar con la reserva.</p>
+                {% else %}
+                    <p><strong>Total estimado:</strong> ${{ total_estimado|floatformat:0 }} CLP
+                        para {{ cantidad }} pasaje{{ cantidad|pluralize }} en clase {{ clase_etiqueta }}.</p>
+                {% endif %}
+                <div class="flight-options-submit">
+                    <button class="primary-button" type="submit">Confirmar asientos</button>
+                    <a class="secondary-button" href="{% url 'pasajero' %}#buscador">Elegir otro vuelo</a>
+                </div>
+            </section>
+        </form>
+        {% endif %}
+    </main>
+
+    <script>
+    (function () {
+        var formulario = document.getElementById("form-asientos");
+        if (!formulario) { return; }
+
+        var mapas = Array.prototype.slice.call(document.querySelectorAll("[data-seat-map]"));
+
+        function cajasDe(mapa) {
+            return Array.prototype.slice.call(mapa.querySelectorAll("input[type='checkbox']"));
+        }
+
+        function marcadasDe(mapa) {
+            return cajasDe(mapa).filter(function (caja) { return caja.checked; });
+        }
+
+        function actualizarMapa(mapa) {
+            var maximo = parseInt(mapa.getAttribute("data-max"), 10) || 0;
+            var marcadas = marcadasDe(mapa);
+            cajasDe(mapa).forEach(function (caja) {
+                if (caja.getAttribute("data-disponible") !== "1") { return; }
+                caja.disabled = !caja.checked && marcadas.length >= maximo;
+            });
+            var contador = document.querySelector(
+                "[data-contador='" + mapa.getAttribute("data-grupo") + "']"
+            );
+            if (contador) {
+                contador.textContent =
+                    "Asientos elegidos: " + marcadas.length + " de " + maximo;
+            }
+        }
+
+        mapas.forEach(function (mapa) {
+            cajasDe(mapa).forEach(function (caja) {
+                caja.addEventListener("change", function () { actualizarMapa(mapa); });
+            });
+            actualizarMapa(mapa);
+        });
+
+        formulario.addEventListener("submit", function (evento) {
+            for (var i = 0; i < mapas.length; i += 1) {
+                var maximo = parseInt(mapas[i].getAttribute("data-max"), 10) || 0;
+                if (marcadasDe(mapas[i]).length !== maximo) {
+                    evento.preventDefault();
+                    window.alert("Selecciona exactamente " + maximo + " asiento(s) en cada tramo.");
+                    return;
+                }
+            }
+        });
+    })();
+    </script>
+</body>
+</html>

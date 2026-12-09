@@ -6,9 +6,19 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from skyandes.models import CheckIn, Devolucion, Pasajero, Reserva, Rol, Usuario
+from skyandes.models import (
+    Asiento,
+    CheckIn,
+    Devolucion,
+    Pasajero,
+    Reserva,
+    Rol,
+    Usuario,
+    Vuelo,
+)
 from skyandes.services import (
     CheckInFueraDePlazo,
     SkyAndesError,
@@ -17,7 +27,32 @@ from skyandes.services import (
     solicitar_devolucion,
 )
 
-from .forms import PerfilPasajeroForm, RegistroPasajeroForm
+from .busqueda import ESTADOS_VENDIBLES, contexto_busqueda
+from .forms import BusquedaVueloForm, PerfilPasajeroForm, RegistroPasajeroForm
+
+
+BENEFICIOS_CLASE = {
+    Asiento.Clase.ECONOMICA: (
+        "Bolso o mochila (45 × 35 × 20 cm)",
+        "Cambio con cargo + diferencia de precio",
+        "Acumulas menos: 1 Milla y 1 Punto calificable por dólar",
+    ),
+    Asiento.Clase.EJECUTIVA: (
+        "Bolso o mochila (45 × 35 × 20 cm)",
+        "Maleta pequeña 12 kg",
+        "Cambio con cargo + diferencia de precio",
+        "Postulación a Upgrade de cabina con tramos",
+    ),
+    Asiento.Clase.PRIMERA: (
+        "Bolso o mochila (45 × 35 × 20 cm)",
+        "Maleta pequeña 12 kg",
+        "1 equipaje de bodega 23 kg",
+        "Cambio sin cargo + diferencia de precio",
+        "Devolución antes de la salida del primer vuelo",
+        "Selección de asiento Premium",
+        "Postulación a Upgrade de cabina con tramos",
+    ),
+}
 
 
 def _puede_acceder_como_pasajero(usuario):
@@ -32,7 +67,11 @@ def _puede_acceder_como_pasajero(usuario):
 
 
 def login_view(request):
+    siguiente = request.POST.get("next") or request.GET.get("next")
+
     if _puede_acceder_como_pasajero(request.user):
+        if _destino_seguro(request, siguiente):
+            return redirect(siguiente)
         return redirect("pasajero")
 
     if request.method == "POST":
@@ -48,9 +87,20 @@ def login_view(request):
             messages.error(request, "Esta interfaz está disponible solo para pasajeros.")
         else:
             login(request, usuario)
+            if _destino_seguro(request, siguiente):
+                return redirect(siguiente)
             return redirect("pasajero")
 
-    return render(request, "registration/login.html")
+    return render(request, "registration/login.html", {"next": siguiente or ""})
+
+
+def _destino_seguro(request, destino):
+    """Evita redirecciones abiertas al volver desde el login."""
+    return bool(destino) and url_has_allowed_host_and_scheme(
+        destino,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    )
 
 
 def _perfil_pasajero(request):
@@ -132,7 +182,236 @@ def pasajero_view(request):
     if not _puede_acceder_como_pasajero(request.user):
         raise PermissionDenied
 
-    return render(request, "pasajeroApp/pasajero.html", _resumen_reservas(request))
+    contexto = _resumen_reservas(request)
+    contexto["busqueda_ancla"] = "buscador"
+    contexto.update(contexto_busqueda(request))
+    return render(request, "pasajeroApp/pasajero.html", contexto)
+
+
+def _clave_asiento(valor):
+    """Ordena filas y números de asiento de forma natural (1, 2, 10, A...)."""
+    valor = str(valor)
+    return (0, int(valor), "") if valor.isdigit() else (1, 0, valor)
+
+
+def _mapa_asientos(vuelo, clase):
+    """Agrupa los asientos de la clase elegida por fila, listos para pintar."""
+    filas = {}
+    for asiento in vuelo.asientos.filter(clase=clase):
+        filas.setdefault(asiento.fila, []).append(asiento)
+    return [
+        {
+            "fila": fila,
+            "asientos": sorted(asientos, key=lambda a: _clave_asiento(a.numero)),
+        }
+        for fila, asientos in sorted(filas.items(), key=lambda par: _clave_asiento(par[0]))
+    ]
+
+
+def _vuelo_para_asientos(vuelo_id):
+    """Vuelo vendible y futuro; ``None`` si el id no es válido."""
+    if not vuelo_id:
+        return None
+    return (
+        Vuelo.objects.filter(
+            pk=vuelo_id,
+            activo=True,
+            estado__in=ESTADOS_VENDIBLES,
+            fecha_salida__gte=timezone.now(),
+        )
+        .select_related("aerolinea")
+        .first()
+    )
+
+
+def _opciones_clase(vuelos, cantidad):
+    """Clases con cupo suficiente en todos los tramos, con su precio estimado.
+
+    El tipo de pasaje (clase) se elige aquí, dentro de la selección de asiento,
+    y no en el buscador de vuelos.
+    """
+    opciones = {}
+    for clase, etiqueta in Asiento.Clase.choices:
+        por_tramo = []
+        for vuelo in vuelos:
+            disponibles = [
+                asiento
+                for asiento in vuelo.asientos.all()
+                if asiento.clase == clase and asiento.esta_disponible
+            ]
+            if len(disponibles) < cantidad:
+                break
+            por_tramo.append(disponibles)
+        else:
+            precios = [min(asiento.precio for asiento in grupo) for grupo in por_tramo]
+            opciones[clase] = {
+                "clase": clase,
+                "etiqueta": etiqueta,
+                "precio_desde": sum(precios),
+                "total": sum(precio * cantidad for precio in precios),
+                "disponibles": min(len(grupo) for grupo in por_tramo),
+                "beneficios": BENEFICIOS_CLASE.get(clase, ()),
+            }
+    return opciones
+
+
+def _validar_asientos(vuelo, ids, cantidad, clase):
+    """Devuelve los asientos elegidos o lanza ``SkyAndesError``."""
+    if len(ids) != len(set(ids)):
+        raise SkyAndesError("no puedes repetir el mismo asiento.")
+    if len(ids) != cantidad:
+        raise SkyAndesError(
+            f"debes seleccionar {cantidad} asiento{'s' if cantidad != 1 else ''}."
+        )
+    asientos = list(vuelo.asientos.filter(pk__in=ids, clase=clase))
+    if len(asientos) != cantidad:
+        raise SkyAndesError(
+            "alguno de los asientos no pertenece al vuelo o a la clase elegida."
+        )
+    if any(not asiento.esta_disponible for asiento in asientos):
+        raise SkyAndesError("uno de los asientos ya no está disponible.")
+    return sorted(asientos, key=lambda a: (_clave_asiento(a.fila), _clave_asiento(a.numero)))
+
+
+@login_required(login_url="login")
+def asientos_view(request):
+    """Elección de asiento dentro de los vuelos de ida y/o regreso elegidos."""
+    if not _puede_acceder_como_pasajero(request.user):
+        raise PermissionDenied
+
+    datos = request.POST if request.method == "POST" else request.GET
+    try:
+        cantidad = int(datos.get("cantidad", ""))
+    except (TypeError, ValueError):
+        cantidad = 0
+
+    if not 1 <= cantidad <= BusquedaVueloForm.MAX_PASAJES:
+        messages.error(request, "La selección de asientos no es válida. Vuelve a buscar tu vuelo.")
+        return redirect("pasajero")
+
+    ida = _vuelo_para_asientos(datos.get("ida"))
+    if ida is None:
+        messages.error(request, "El vuelo de ida ya no está disponible. Vuelve a buscar tu vuelo.")
+        return redirect("pasajero")
+
+    vuelta = None
+    if datos.get("vuelta"):
+        vuelta = _vuelo_para_asientos(datos.get("vuelta"))
+        if (
+            vuelta is None
+            or vuelta.pk == ida.pk
+            or vuelta.origen != ida.destino
+            or vuelta.destino != ida.origen
+            or vuelta.fecha_salida <= ida.fecha_salida
+        ):
+            messages.error(request, "El vuelo de regreso no es compatible con el de ida.")
+            return redirect("pasajero")
+
+    vuelos = [ida] + ([vuelta] if vuelta is not None else [])
+    opciones_clase = _opciones_clase(vuelos, cantidad)
+    if not opciones_clase:
+        messages.error(
+            request,
+            "Los vuelos elegidos ya no tienen asientos suficientes para tu viaje. "
+            "Vuelve a buscar tu vuelo.",
+        )
+        return redirect("pasajero")
+
+    clase = datos.get("clase", "")
+    if clase not in opciones_clase:
+        if clase:
+            messages.error(
+                request,
+                "La clase elegida ya no tiene asientos suficientes para todo el viaje. "
+                "Elige otra clase.",
+            )
+        return render(
+            request,
+            "pasajeroApp/asientos.html",
+            {
+                "elegir_clase": True,
+                "opciones_clase": list(opciones_clase.values()),
+                "cantidad": cantidad,
+                "ida": ida,
+                "vuelta": vuelta,
+                "tramos": [],
+            },
+        )
+
+    clase_etiqueta = dict(Asiento.Clase.choices)[clase]
+    tramos = []
+    for etiqueta, prefijo, vuelo in (
+        ("Vuelo de ida", "asientos_ida", ida),
+        ("Vuelo de regreso", "asientos_vuelta", vuelta),
+    ):
+        if vuelo is None:
+            continue
+        mapa = _mapa_asientos(vuelo, clase)
+        disponibles = [
+            asiento for fila in mapa for asiento in fila["asientos"] if asiento.esta_disponible
+        ]
+        tramos.append(
+            {
+                "etiqueta": etiqueta,
+                "prefijo": prefijo,
+                "vuelo": vuelo,
+                "mapa": mapa,
+                "precio_desde": min(asiento.precio for asiento in disponibles),
+                "seleccionados": set(),
+                "subtotal": None,
+            }
+        )
+
+    contexto = {
+        "elegir_clase": False,
+        "opciones_clase": [],
+        "tramos": tramos,
+        "clase": clase,
+        "clase_etiqueta": clase_etiqueta,
+        "cantidad": cantidad,
+        "ida": ida,
+        "vuelta": vuelta,
+        "seleccion_confirmada": False,
+        "total_seleccionado": None,
+        "total_estimado": sum(
+            tramo["precio_desde"] * cantidad for tramo in tramos
+        ),
+    }
+
+    if request.method == "POST":
+        valido = True
+        for tramo in tramos:
+            try:
+                seleccion = _validar_asientos(
+                    tramo["vuelo"],
+                    request.POST.getlist(tramo["prefijo"]),
+                    cantidad,
+                    clase,
+                )
+            except SkyAndesError as exc:
+                messages.error(request, f"{tramo['etiqueta']}: {exc}")
+                valido = False
+                continue
+            tramo["seleccionados"] = {asiento.pk for asiento in seleccion}
+            tramo["subtotal"] = sum(asiento.precio for asiento in seleccion)
+
+        if valido:
+            elegidos = ", ".join(
+                f"{tramo['etiqueta']}: "
+                + ", ".join(
+                    f"{asiento.fila}{asiento.numero}"
+                    for asiento in sorted(
+                        tramo["vuelo"].asientos.filter(pk__in=tramo["seleccionados"]),
+                        key=lambda a: (_clave_asiento(a.fila), _clave_asiento(a.numero)),
+                    )
+                )
+                for tramo in tramos
+            )
+            messages.success(request, f"Asientos seleccionados. {elegidos}.")
+            contexto["seleccion_confirmada"] = True
+            contexto["total_seleccionado"] = sum(tramo["subtotal"] for tramo in tramos)
+
+    return render(request, "pasajeroApp/asientos.html", contexto)
 
 
 @require_POST

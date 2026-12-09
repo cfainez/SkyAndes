@@ -10,6 +10,7 @@ urlpatterns = [
     path('login/', pasajero_views.login_view, name='login'),
     path('logout/', pasajero_views.logout_view, name='logout'),
     path('pasajero/', pasajero_views.pasajero_view, name='pasajero'),
+    path('pasajero/asientos/', pasajero_views.asientos_view, name='pasajero_asientos'),
     path('registro/', pasajero_views.registro_view, name='registro'),
     path('pasajero/perfil/', pasajero_views.perfil_view, name='perfil_pasajero'),
     path('pasajero/reservas/<int:reserva_id>/checkin/', pasajero_views.checkin_view, name='pasajero_checkin'),

@@ -33,6 +33,42 @@ usuario y la contraseña de una cuenta activa con rol `PASAJERO`; al autenticars
 redirige a `/pasajero/`. Esa página exige sesión y rol de pasajero. El cierre de
 sesión se realiza mediante un formulario POST en `/logout/`.
 
+El registro público de pasajeros está en `/registro/`. Crea el `Usuario` y su
+`Pasajero` con rol `PASAJERO`. Los roles base (`PASAJERO`, `VENDEDOR`,
+`ADMINISTRADOR`) se crean automáticamente con la migración
+`skyandes.0002_roles_iniciales`; sin ellos el alta de cuentas falla.
+
+### Buscador de vuelos
+
+Está disponible en la portada (`/#vuelos`) y en el portal del pasajero
+(`/pasajero/#buscador`). Origen y destino se llenan con los valores distintos
+de `Vuelo.origen` y `Vuelo.destino` de los vuelos activos, futuros y vendibles
+(`PROGRAMADO`, `RETRASADO`, `REPROGRAMADO`).
+
+- Tipo de viaje: `IDA_VUELTA` muestra las fechas de ida y regreso;
+  `SOLO_IDA` oculta el recuadro de regreso y solo pide la fecha de ida.
+- Cantidad: entre 1 y 9 pasajes.
+- Fechas: el calendario no permite una ida anterior a hoy ni un regreso
+  anterior a la ida; el servidor lo valida de nuevo.
+- Resultados: una **tarjeta de vuelo por cada opción** con los datos **Salida ·
+  origen**, **Duración**, **Llegada · destino** y **Costo del pasaje**, más el
+  total estimado. El precio usa el asiento disponible más barato entre las
+  clases con cupo suficiente; si el vuelo no tiene asientos cargados se usa
+  `Vuelo.precio_base`. Un vuelo sin ninguna clase con cupo para la cantidad
+  pedida no se muestra.
+- Selección: la sección **"Elige tu vuelo de ida"** ofrece una tarjeta
+  seleccionable por opción; en ida y vuelta se agrega **"Elige tu vuelo de
+  regreso"**. Al continuar se abre `/pasajero/asientos/`.
+- Tipo de pasaje: ya no se elige en el buscador. La página de asientos muestra
+  primero las clases (`ECONOMICA`, `EJECUTIVA`, `PRIMERA`) con cupo para todos
+  los tramos, su precio, total y las características de cada clase (equipaje,
+  cambios, acumulación y upgrade); al elegir una se abre el mapa de asientos.
+
+La búsqueda es de solo lectura (GET): no crea reservas ni bloquea asientos.
+La página de asientos exige sesión de pasajero y valida en el servidor que los
+asientos elegidos pertenezcan al vuelo, sean de la clase solicitada y sigan
+disponibles. La selección aún no crea la reserva ni el pago.
+
 ### Migraciones y pruebas
 
 ```powershell
@@ -41,6 +77,27 @@ python manage.py makemigrations skyandes
 python manage.py migrate
 python manage.py test skyandes -v 2
 ```
+
+### Catálogo de vuelos
+
+```powershell
+python manage.py generar_vuelos
+```
+
+Crea (si no existe) la aerolínea `Sky Andes` y un catálogo **solo nacional**
+con **red completa** entre seis aeropuertos chilenos: Santiago (SCL),
+Antofagasta (ANF), Iquique (IQQ), Concepción (CCP), Puerto Montt (PMC) y
+Punta Arenas (PUQ). Cada aeropuerto es origen y destino de los otros cinco,
+con **tres horarios diarios por cada par origen→destino** (30 pares, 90 vuelos
+por día) y 24 asientos por vuelo (económica, ejecutiva y primera).
+
+Por defecto genera **365 días** desde hoy (~32.850 vuelos y ~788.400 asientos);
+usa `--dias N` para otro rango. Es idempotente: omite los vuelos que ya
+existen. Opciones:
+
+- `--reemplazar`: elimina los vuelos de la aerolínea que no pertenecen al
+  catálogo generado (si tienen reservas confirmadas, solo se desactivan).
+- `--dry-run`: simula la carga sin guardar.
 
 ### Base de datos PostgreSQL
 
